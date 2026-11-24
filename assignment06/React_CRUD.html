@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý người dùng</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #f2f6f5; color: #18302e; font: 15px/1.5 system-ui, sans-serif }
+main { width: min(1200px, 94%); margin: 48px auto }
+h1 { font-size: clamp(26px, 5vw, 40px); margin: 0 0 20px; letter-spacing: -.04em }
+h2 { margin: 0 0 18px; font-size: 23px }
+.toolbar { display: flex; align-items: end; gap: 12px; margin-bottom: 18px }
+.search { flex: 1; max-width: 380px }
+label { display: grid; gap: 5px; font-weight: 600 }
+input, button { font: inherit }
+input { width: 100%; padding: 9px 11px; border: 1px solid #9cada9; border-radius: 7px; background: white; color: inherit }
+:focus-visible { outline: 3px solid #348f83; outline-offset: 2px }
+button { cursor: pointer; padding: 9px 14px; border: 1px solid transparent; border-radius: 7px; font-weight: 600; white-space: nowrap }
+.primary { background: #125c53; color: white }
+.secondary { background: #e8f1ef; color: #164e46 }
+.delete { background: #fbecea; color: #9a2725 }
+button:disabled { opacity: .55; cursor: default }
+.panel { background: white; border: 1px solid #d9e4e0; border-radius: 12px; overflow: hidden }
+.table-wrap { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; text-align: left }
+th, td { padding: 12px 14px; border-bottom: 1px solid #e6eeeb; vertical-align: middle }
+th { background: #eaf2ef; white-space: nowrap }
+tr:last-child td { border-bottom: 0 }
+tbody tr:hover { background: #f6faf8 }
+.actions { display: flex; gap: 8px }
+.actions button { padding: 5px 10px }
+.summary, .message { padding: 12px 16px; margin: 0 }
+dialog { border: 0; border-radius: 14px; color: inherit; width: min(560px, 92vw); max-height: 90vh; padding: 24px }
+dialog::backdrop { background: #132a28a6 }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px }
+.form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px }
+.error { color: #9a2725 }
+@media (max-width: 520px) { main { margin: 24px auto } .fields { grid-template-columns: 1fr } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+const USERS_URL = "https://jsonplaceholder.typicode.com/users";
+
+const emptyUser = {
+  name: "", username: "", email: "", phone: "", website: "",
+  address: { street: "", suite: "", city: "" }
+};
+
+const fields = [
+  { key: "name", label: "Họ và tên", required: true },
+  { key: "username", label: "Tên đăng nhập", required: true },
+  { key: "email", label: "Email", type: "email" },
+  { key: "phone", label: "Điện thoại", type: "tel" },
+  { key: "street", label: "Đường", address: true },
+  { key: "suite", label: "Căn hộ", address: true },
+  { key: "city", label: "Thành phố", address: true },
+  { key: "website", label: "Website" }
+];
+
+function SearchForm({ keyword, onChangeValue }) {
+  return (
+    <label className="search">
+      Tìm kiếm
+      <input type="search" value={keyword} placeholder="Nhập họ tên hoặc tên đăng nhập"
+        onChange={event => onChangeValue(event.target.value)} />
+    </label>
+  );
+}
+
+function UserForm({ title, initialUser, submitLabel, onSave, onCancel }) {
+  const [draft, setDraft] = useState(() => ({
+    ...initialUser, address: { ...initialUser.address }
+  }));
+  const [error, setError] = useState("");
+  const dialog = useRef(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+
+  function updateField(field, value) {
+    setError("");
+    setDraft(previous => field.address
+      ? { ...previous, address: { ...previous.address, [field.key]: value } }
+      : { ...previous, [field.key]: value });
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const name = draft.name.trim();
+    const username = draft.username.trim();
+    if (!name || !username) {
+      setError("Vui lòng nhập họ tên và tên đăng nhập.");
+      return;
+    }
+    onSave({ ...draft, name, username });
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby="form-title" onCancel={event => {
+      event.preventDefault();
+      onCancel();
+    }}>
+      <h2 id="form-title">{title}</h2>
+      <form onSubmit={submit}>
+        <div className="fields">
+          {fields.map(field => (
+            <label key={field.key}>
+              {field.label}{field.required ? " *" : ""}
+              <input name={field.key} type={field.type || "text"} required={field.required}
+                value={(field.address ? draft.address[field.key] : draft[field.key]) ?? ""}
+                onChange={event => updateField(field, event.target.value)} />
+            </label>
+          ))}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="form-actions">
+          <button type="button" className="secondary" onClick={onCancel}>Hủy</button>
+          <button type="submit" className="primary">{submitLabel}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+function AddUser({ onAdd, disabled }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <div>
+      <button className="primary" disabled={disabled} onClick={() => setAdding(true)}>Thêm người dùng</button>
+      {adding && <UserForm title="Thêm người dùng" initialUser={emptyUser} submitLabel="Thêm"
+        onCancel={() => setAdding(false)} onSave={user => {
+          onAdd(user);
+          setAdding(false);
+        }} />}
+    </div>
+  );
+}
+
+function ResultTable({ keyword, user, onAdded, onReady }) {
+  const [users, setUsers] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [status, setStatus] = useState("loading");
+  const [attempt, setAttempt] = useState(0);
+  const nextId = useRef(1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(USERS_URL, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(data)) throw new Error("Dữ liệu API không hợp lệ");
+        nextId.current = Math.max(0, ...data.map(item => item.id)) + 1;
+        setUsers(data);
+        setStatus("ready");
+        onReady(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus("error");
+      });
+    return () => controller.abort();
+  }, [attempt, onReady]);
+
+  useEffect(() => {
+    if (!user) return;
+    const addedUser = { ...user, id: nextId.current++ };
+    setUsers(previous => [...previous, addedUser]);
+    onAdded();
+  }, [user, onAdded]);
+
+  function saveUser(updated) {
+    setUsers(previous => previous.map(item => item.id === updated.id ? updated : item));
+    setEditing(null);
+  }
+
+  function removeUser(id) {
+    setUsers(previous => previous.filter(item => item.id !== id));
+  }
+
+  const query = keyword.trim().toLowerCase();
+  const filtered = users.filter(item =>
+    item.name.toLowerCase().includes(query) || item.username.toLowerCase().includes(query)
+  );
+
+  if (status === "loading") return <p role="status">Đang tải danh sách người dùng…</p>;
+  if (status === "error") return (
+    <div className="panel message">
+      <p role="alert">Không tải được dữ liệu từ JSONPlaceholder. Hãy kiểm tra kết nối mạng và thử lại.</p>
+      <button className="secondary" onClick={() => {
+        setStatus("loading");
+        setAttempt(previous => previous + 1);
+      }}>Thử lại</button>
+    </div>
+  );
+
+  return (
+    <section className="panel" aria-label="Danh sách người dùng">
+      <p className="summary" role="status">Hiển thị {filtered.length} / {users.length} người dùng</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr>
+            {["ID", "Họ và tên", "Tên đăng nhập", "Email", "Địa chỉ", "Điện thoại", "Website", "Thao tác"]
+              .map(label => <th key={label} scope="col">{label}</th>)}
+          </tr></thead>
+          <tbody>
+            {filtered.map(item => (
+              <tr key={item.id}>
+                <td>{item.id}</td><td>{item.name}</td><td>{item.username}</td>
+                <td>{item.email || "—"}</td>
+                <td>{[item.address.street, item.address.suite, item.address.city].filter(Boolean).join(", ") || "—"}</td>
+                <td>{item.phone || "—"}</td><td>{item.website || "—"}</td>
+                <td><div className="actions">
+                  <button className="secondary" onClick={() => setEditing(item)}>Sửa</button>
+                  <button className="delete" onClick={() => removeUser(item.id)}>Xóa</button>
+                </div></td>
+              </tr>
+            ))}
+            {!filtered.length && <tr><td colSpan="8">{query ? "Không tìm thấy người dùng phù hợp." : "Danh sách đang trống."}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {editing && <UserForm title="Sửa người dùng" initialUser={editing} submitLabel="Lưu"
+        onSave={saveUser} onCancel={() => setEditing(null)} />}
+    </section>
+  );
+}
+
+function App() {
+  const [keyword, setKeyword] = useState("");
+  const [newUser, setNewUser] = useState(null);
+  const [ready, setReady] = useState(false);
+  const clearNewUser = React.useCallback(() => setNewUser(null), []);
+
+  return (
+    <main>
+      <h1>Quản lý người dùng</h1>
+      <div className="toolbar">
+        <SearchForm keyword={keyword} onChangeValue={setKeyword} />
+        <AddUser disabled={!ready} onAdd={user => {
+          setKeyword("");
+          setNewUser(user);
+        }} />
+      </div>
+      <ResultTable keyword={keyword} user={newUser} onAdded={clearNewUser} onReady={setReady} />
+    </main>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
