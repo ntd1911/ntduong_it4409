@@ -9,6 +9,7 @@ const Permission = require("./models/Permission");
 const Role = require("./models/Role");
 const User = require("./models/User");
 
+// Danh mục quyền dùng chung khi seed tài khoản sinh viên hoặc giảng viên.
 const permissionCodes = [
   "users:read", "users:create", "users:update", "users:delete",
   "roles:read", "roles:create", "roles:update", "roles:delete",
@@ -87,6 +88,7 @@ const teacherUsers = [
   { key: "MEMBER", email: "gv.member@it4409.test", fullName: "Giảng viên - Thành viên", role: "member" },
 ];
 
+// Kiểm tra thông tin tài khoản trong .env trước khi kết nối MongoDB.
 function readStudentAccounts() {
   const requiredEnv = [
     "MONGODB_URI",
@@ -117,6 +119,7 @@ function readTeacherAccounts() {
     throw new Error("Hãy cấu hình MONGODB_URI trỏ tới database Atlas it4409_rbac trước.");
   }
 
+  // Tạo mật khẩu một lần và dùng lại khi chạy --teachers lần sau.
   const credentialsPath = join(__dirname, ".env.teacher");
   if (!existsSync(credentialsPath)) {
     const lines = teacherUsers.flatMap(({ key, email }) => [
@@ -142,6 +145,7 @@ async function seed(accounts, verifyTeachers = false) {
     await mongoose.connect(process.env.MONGODB_URI);
     await Promise.all([Permission.init(), Role.init(), User.init()]);
 
+    // Chỉ thêm dữ liệu còn thiếu để chạy lại mà không ghi đè dữ liệu đã có.
     for (const permission of permissions) {
       await Permission.updateOne(
         { code: permission.code },
@@ -150,6 +154,7 @@ async function seed(accounts, verifyTeachers = false) {
       );
     }
 
+    // Tra ID theo mã vai trò vì User.roles cần ObjectId để lưu liên kết.
     const roleIdsByCode = new Map();
     const now = new Date();
     for (const role of roles) {
@@ -180,6 +185,7 @@ async function seed(accounts, verifyTeachers = false) {
       );
       createdUsers += result.upsertedCount;
 
+      // Nếu tài khoản giảng viên đã tồn tại, kiểm tra thông tin thay vì tự đổi mật khẩu.
       if (verifyTeachers) {
         const savedUser = await User.findOne({ email: account.email }).select("+passwordHash");
         const validRole = savedUser?.roles.length === 1 && savedUser.roles[0].equals(accountRoleIds[0]);
@@ -197,6 +203,7 @@ async function seed(accounts, verifyTeachers = false) {
 }
 
 async function main() {
+  // Mặc định seed tài khoản thực hành. Cờ --teachers chọn bộ tài khoản giảng viên.
   const teachersOnly = process.argv.includes("--teachers");
   const accounts = teachersOnly ? readTeacherAccounts() : readStudentAccounts();
   await seed(accounts, teachersOnly);

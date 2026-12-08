@@ -46,6 +46,8 @@ const pageMeta = (page, limit, totalItems) => ({ page, limit, totalItems,
 totalPages: Math.max(1, Math.ceil(totalItems / limit)) });
 // ---- Biểu diễn tài nguyên: CHỈ chọn trường được phép trả ra ----
 const roleSummary = (r) => ({ id: String(r._id), code: r.code, name: r.name });
+
+// Ánh xạ _id thành id và chọn trường hồ sơ an toàn cho phản hồi JSON.
 function userView(user) {
   return {
     id: String(user._id),
@@ -65,6 +67,7 @@ function userView(user) {
     updatedAt: user.updatedAt,
   };
 }
+// userCount do route tính rồi truyền vào cùng với dữ liệu của vai trò.
 function roleView(r, userCount) {
 return {
 id: String(r._id), code: r.code, name: r.name, description: r.description,

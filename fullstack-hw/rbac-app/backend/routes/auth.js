@@ -9,6 +9,7 @@ const { detail, fail, userView } = require("../utils/http");
 const router = express.Router();
 const accessTokenTtl = Number(process.env.ACCESS_TOKEN_TTL || 3600);
 
+// Đăng nhập bằng email và mật khẩu để lấy access token.
 router.post("/auth/tokens", async (req, res) => {
   const { grantType, email, password } = req.body || {};
   const details = [];
@@ -26,11 +27,13 @@ router.post("/auth/tokens", async (req, res) => {
     return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
   }
 
+  // passwordHash bị ẩn mặc định. Chỉ lấy lại ở đây để bcrypt kiểm tra mật khẩu.
   const user = await User.findOne({
     email: email.trim().toLowerCase(),
     status: { $ne: "deleted" },
   }).select("+passwordHash");
 
+  // Dùng cùng một lỗi cho email không tồn tại và mật khẩu sai.
   if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
     return fail(res, 401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.");
   }
@@ -42,6 +45,7 @@ router.post("/auth/tokens", async (req, res) => {
   user.lastLoginAt = new Date();
   await user.save();
 
+  // sub lưu ID người dùng. Middleware sẽ đọc quyền hiện tại từ MongoDB.
   const accessToken = jwt.sign(
     { sub: String(user._id) },
     process.env.JWT_SECRET,
@@ -56,6 +60,7 @@ router.post("/auth/tokens", async (req, res) => {
   });
 });
 
+// authenticate đã nạp hồ sơ và quyền trước khi handler này chạy.
 router.get("/me", authenticate, (req, res) => {
   return res.json({
     ...userView(req.user),

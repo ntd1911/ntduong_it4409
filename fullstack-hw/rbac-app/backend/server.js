@@ -3,10 +3,11 @@ require("dotenv").config();
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
-const { fail } = require("./utils/http");
+const { detail, fail } = require("./utils/http");
 
 const app = express();
 
+// Chỉ cho JavaScript trên các origin đã cấu hình đọc phản hồi từ API.
 const allowedOrigins = (process.env.CORS_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
@@ -21,19 +22,32 @@ app.use(cors({
   exposedHeaders: ["Location"],
 }));
 
+// Đọc body JSON trước khi chuyển request cho các router.
 app.use(express.json({ limit: "100kb" }));
 
 app.use("/api/v1", require("./routes/auth"));
 app.use("/api/v1/users", require("./routes/users"));
 
+// Đặt sau các router để chỉ trả 404 khi không có endpoint phù hợp.
 app.use((req, res) => {
   return fail(res, 404, "ENDPOINT_NOT_FOUND",
     `Không có endpoint ${req.method} ${req.path}.`);
 });
 
+// Express nhận diện middleware xử lý lỗi bằng đủ bốn tham số.
 app.use((err, req, res, next) => {
   if (err.type === "entity.parse.failed") {
     return fail(res, 400, "MALFORMED_JSON", "Body không phải JSON hợp lệ.");
+  }
+
+  // Trả lỗi từ validator của Mongoose theo cấu trúc lỗi chung của API.
+  if (err instanceof mongoose.Error.ValidationError) {
+    const details = Object.values(err.errors).map((error) => detail(
+      error.path,
+      error.kind === "required" ? "REQUIRED" : "INVALID_VALUE",
+      error.message
+    ));
+    return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
   }
 
   console.error(err.name);
@@ -41,6 +55,7 @@ app.use((err, req, res, next) => {
 });
 
 async function start() {
+  // Kết nối MongoDB thành công rồi mới mở cổng nhận request.
   await mongoose.connect(process.env.MONGODB_URI);
   console.log(`Đã kết nối database: ${mongoose.connection.name}`);
 
