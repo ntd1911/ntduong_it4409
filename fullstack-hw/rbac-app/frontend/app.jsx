@@ -18,14 +18,19 @@ function normalizeApiBase(value) {
 
 function initialApiBase() {
   const configured = document.querySelector('meta[name="rbac-api-base"]').content.trim();
-  const fallback = localHosts.includes(location.hostname)
+  const isLocal = localHosts.includes(location.hostname);
+  const fallback = isLocal
     ? `http://${location.hostname}:3001/api/v1`
     : `${location.origin}/api/v1`;
-  try {
-    return normalizeApiBase(localStorage.getItem(API_SETTING) || configured || fallback);
-  } catch {
-    return fallback;
+  for (const candidate of [localStorage.getItem(API_SETTING), !isLocal && configured, fallback]) {
+    if (!candidate) continue;
+    try {
+      return normalizeApiBase(candidate);
+    } catch {
+      // Nếu cấu hình lưu trước đó không hợp lệ, thử địa chỉ mặc định tiếp theo.
+    }
   }
+  return fallback;
 }
 
 function readSession(baseURL) {
