@@ -2,16 +2,44 @@ const express = require("express");
 const User = require("../models/User");
 const {
   detail, fail, isObjectId, notAllowedFields, parsePaging, parseSort,
-  escapeRegex, pageMeta, userView,
+  escapeRegex, pageMeta, roleSummary, userView,
 } = require("../utils/http");
 const { authenticate, requirePermission } = require("../middleware/auth");
 const bcrypt = require("bcryptjs");
 const Role = require("../models/Role");
-const { missingPermissions } = require("../utils/rbac");
-
+const { missingPermissions, isLastSuperAdmin } = require("../utils/rbac");
 const PASSWORD_RE = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
 const router = express.Router();
+
+// Các route có :userId dùng chung cách nạp hồ sơ và bỏ qua tài khoản đã xóa mềm.
+async function loadUser(req, res, next) {
+  const { userId } = req.params;
+  const user = isObjectId(userId.toLowerCase())
+    ? await User.findOne({ _id: userId, status: { $ne: "deleted" } }).populate("roles")
+    : null;
+
+  if (!user) {
+    return fail(res, 404, "USER_NOT_FOUND", "Không tìm thấy người dùng.");
+  }
+
+  req.target = user;
+  next();
+}
+
+// Tra vai trò theo ID và dùng cùng mã lỗi cho ID sai hoặc vai trò không tồn tại.
+async function loadRole(req, res, next) {
+  const { roleId } = req.params;
+  const role = isObjectId(roleId.toLowerCase()) ? await Role.findById(roleId) : null;
+
+  if (!role) {
+    return fail(res, 404, "ROLE_NOT_FOUND", "Không tìm thấy vai trò.");
+  }
+
+  req.role = role;
+  next();
+}
+
 // Xác thực token trước, sau đó kiểm tra quyền xem danh sách người dùng.
 router.get("/", authenticate, requirePermission("users:read"), async (req, res) => {
   const { q, status, roleId, sort = "-createdAt" } = req.query;
@@ -163,6 +191,148 @@ router.post("/", authenticate, requirePermission("users:create"), async (req, re
   return res.status(201)
     .location(`${req.baseUrl}/${user._id}`)
     .json(userView({ ...user.toObject(), roles }));
+});
+
+router.get("/:userId", authenticate, requirePermission("users:read"), loadUser, (req, res) => {
+  return res.json(userView(req.target));
+});
+
+router.patch("/:userId", authenticate, requirePermission("users:update"), loadUser, async (req, res) => {
+  const user = req.target;
+  const body = req.body ?? {};
+  if (typeof body !== "object" || Array.isArray(body)) {
+    return fail(res, 400, "VALIDATION_ERROR", "Body phải là một đối tượng JSON.");
+  }
+
+  // Chặn các trường nhạy cảm như roles và password trước khi sửa hồ sơ.
+  const allowedFields = ["fullName", "phone", "email", "status"];
+  const details = notAllowedFields(body, allowedFields);
+  for (const field of ["fullName", "email"]) {
+    if (Object.hasOwn(body, field) && (typeof body[field] !== "string" || !body[field].trim())) {
+      details.push(detail(field, "INVALID_VALUE", `${field} phải là chuỗi có giá trị.`));
+    }
+  }
+  if (body.phone != null && typeof body.phone !== "string") {
+    details.push(detail("phone", "INVALID_VALUE", "Số điện thoại phải là chuỗi hoặc null."));
+  }
+  if (Object.hasOwn(body, "status") && !["active", "locked"].includes(body.status)) {
+    details.push(detail("status", "INVALID_VALUE", "status phải là active hoặc locked."));
+  }
+  if (details.length > 0) {
+    return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
+  }
+
+  // req.user là người đang đăng nhập. user là tài khoản cần cập nhật.
+  if (body.status === "locked") {
+    if (String(req.user._id) === String(user._id)) {
+      return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Bạn không thể tự khóa tài khoản của mình.");
+    }
+    if (await isLastSuperAdmin(user)) {
+      return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể khóa super-admin đang hoạt động cuối cùng.");
+    }
+  }
+
+  const updates = {};
+  // Chỉ sửa trường xuất hiện trong body. phone: null vẫn được dùng để xóa số điện thoại.
+  for (const field of allowedFields) {
+    if (Object.hasOwn(body, field)) updates[field] = body[field];
+  }
+
+  if (Object.hasOwn(updates, "email")) {
+    updates.email = updates.email.trim().toLowerCase();
+    if (updates.email !== user.email) {
+      await User.init();
+      if (await User.exists({ email: updates.email, _id: { $ne: user._id } })) {
+        return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
+      }
+    }
+  }
+
+  // save() chạy validator của schema. Chỉ mục unique xử lý lần ghi đồng thời.
+  user.set(updates);
+  user.$where = { status: { $ne: "deleted" } };
+  try {
+    await user.save();
+  } catch (err) {
+    if (err.code === 11000) {
+      return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
+    }
+    if (err.name === "DocumentNotFoundError") {
+      return fail(res, 404, "USER_NOT_FOUND", "Không tìm thấy người dùng.");
+    }
+    throw err;
+  }
+
+  return res.json(userView(user));
+});
+router.delete("/:userId", authenticate, requirePermission("users:delete"), loadUser, async (req, res) => {
+  const user = req.target;
+  if (String(req.user._id) === String(user._id)) {
+    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Bạn không thể tự xóa tài khoản của mình.");
+  }
+  if (await isLastSuperAdmin(user)) {
+    return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể xóa super-admin đang hoạt động cuối cùng.");
+  }
+    user.status = "deleted";
+    await user.save();
+
+    return res.status(204).end();
+});
+
+// loadUser đã nạp các vai trò để route trả bản tóm tắt cho giao diện.
+router.get("/:userId/roles", authenticate, requirePermission("users:read"), loadUser, (req, res) => {
+  const data = req.target.roles.map(roleSummary);
+  return res.json({ data, meta: { totalItems: data.length } });
+});
+
+router.put("/:userId/roles/:roleId", authenticate, requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
+  // Chỉ được gán vai trò khi người gọi có đủ mọi quyền của vai trò đó.
+  const missing = missingPermissions(req.role.permissions, req.permissions);
+  if (missing.length > 0) {
+    return fail(res, 403, "PRIVILEGE_ESCALATION", "Bạn không thể gán vai trò vượt quá quyền của mình.");
+  }
+
+  // $addToSet cập nhật một lần, kể cả khi nhiều request gán cùng vai trò.
+  const result = await User.updateOne(
+    { _id: req.target._id, status: { $ne: "deleted" } },
+    { $addToSet: { roles: req.role._id } }
+  );
+  if (result.matchedCount === 0) {
+    return fail(res, 404, "USER_NOT_FOUND", "Không tìm thấy người dùng.");
+  }
+
+  return res.status(204).end();
+});
+
+router.delete("/:userId/roles/:roleId", authenticate, requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
+  const { target, role } = req;
+
+  // Quản trị viên không được tự gỡ bất kỳ vai trò nào của chính mình.
+  if (String(req.user._id) === String(target._id)) {
+    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Bạn không thể tự gỡ vai trò của mình.");
+  }
+
+  const missing = missingPermissions(role.permissions, req.permissions);
+  if (missing.length > 0) {
+    return fail(res, 403, "PRIVILEGE_ESCALATION", "Bạn không thể gỡ vai trò vượt quá quyền của mình.");
+  }
+
+  // Chỉ áp dụng quy tắc này khi gỡ chính vai trò super-admin.
+  if (role.code === "super-admin" && (await isLastSuperAdmin(target))) {
+    return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể gỡ vai trò của super-admin đang hoạt động cuối cùng.");
+  }
+
+  // Chỉ cập nhật khi vai trò còn trong mảng để lần gọi lại không thay đổi bản ghi.
+  const userFilter = { _id: target._id, status: { $ne: "deleted" } };
+  const result = await User.updateOne(
+    { ...userFilter, roles: role._id },
+    { $pull: { roles: role._id } }
+  );
+  if (result.matchedCount === 0 && !(await User.exists(userFilter))) {
+    return fail(res, 404, "USER_NOT_FOUND", "Không tìm thấy người dùng.");
+  }
+
+  return res.status(204).end();
 });
 
 module.exports = router;
