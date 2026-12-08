@@ -23,8 +23,8 @@ app.use(cors({
 
 app.use(express.json({ limit: "100kb" }));
 
-// Bỏ dấu // sau khi routes/auth.js đã export router ở mục 1.9.
-// app.use("/api/v1", require("./routes/auth"));
+app.use("/api/v1", require("./routes/auth"));
+app.use("/api/v1/users", require("./routes/users"));
 
 app.use((req, res) => {
   return fail(res, 404, "ENDPOINT_NOT_FOUND",
