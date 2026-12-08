@@ -5,6 +5,7 @@ const {
   escapeRegex, pageMeta, roleSummary, userView,
 } = require("../utils/http");
 const { authenticate, requirePermission } = require("../middleware/auth");
+const { loadRole } = require("../middleware/role");
 const bcrypt = require("bcryptjs");
 const Role = require("../models/Role");
 const { missingPermissions, isLastSuperAdmin } = require("../utils/rbac");
@@ -24,19 +25,6 @@ async function loadUser(req, res, next) {
   }
 
   req.target = user;
-  next();
-}
-
-// Tra vai trò theo ID và dùng cùng mã lỗi cho ID sai hoặc vai trò không tồn tại.
-async function loadRole(req, res, next) {
-  const { roleId } = req.params;
-  const role = isObjectId(roleId.toLowerCase()) ? await Role.findById(roleId) : null;
-
-  if (!role) {
-    return fail(res, 404, "ROLE_NOT_FOUND", "Không tìm thấy vai trò.");
-  }
-
-  req.role = role;
   next();
 }
 
@@ -170,22 +158,13 @@ router.post("/", authenticate, requirePermission("users:create"), async (req, re
     return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
   }
 
-  let user;
-  try {
-    user = await User.create({
-      email,
-      fullName: body.fullName,
-      phone: body.phone ?? null,
-      passwordHash: await bcrypt.hash(body.password, 10),
-      roles: roles.map((role) => role._id),
-    });
-  } catch (err) {
-    // Hai request có thể cùng vượt qua bước kiểm tra email trước khi ghi.
-    if (err.code === 11000) {
-      return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
-    }
-    throw err;
-  }
+  const user = await User.create({
+    email,
+    fullName: body.fullName,
+    phone: body.phone ?? null,
+    passwordHash: await bcrypt.hash(body.password, 10),
+    roles: roles.map((role) => role._id),
+  });
 
   // Dùng lại dữ liệu vai trò đã đọc để trả hồ sơ mà không truy vấn thêm.
   return res.status(201)
@@ -254,9 +233,6 @@ router.patch("/:userId", authenticate, requirePermission("users:update"), loadUs
   try {
     await user.save();
   } catch (err) {
-    if (err.code === 11000) {
-      return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
-    }
     if (err.name === "DocumentNotFoundError") {
       return fail(res, 404, "USER_NOT_FOUND", "Không tìm thấy người dùng.");
     }

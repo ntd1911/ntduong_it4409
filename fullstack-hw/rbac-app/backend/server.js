@@ -27,6 +27,8 @@ app.use(express.json({ limit: "100kb" }));
 
 app.use("/api/v1", require("./routes/auth"));
 app.use("/api/v1/users", require("./routes/users"));
+app.use("/api/v1/roles", require("./routes/roles"));
+app.use("/api/v1/permissions", require("./routes/permissions"));
 
 // Đặt sau các router để chỉ trả 404 khi không có endpoint phù hợp.
 app.use((req, res) => {
@@ -38,6 +40,14 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   if (err.type === "entity.parse.failed") {
     return fail(res, 400, "MALFORMED_JSON", "Body không phải JSON hợp lệ.");
+  }
+
+  // Chỉ mục unique vẫn bắt được lỗi trùng sau khi các request kiểm tra song song.
+  if (err.code === 11000) {
+    const fields = err.keyPattern ?? {};
+    if (Object.hasOwn(fields, "email")) return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
+    if (Object.hasOwn(fields, "code")) return fail(res, 409, "ROLE_CODE_EXISTS", "Mã vai trò đã được sử dụng.");
+    return fail(res, 409, "CONFLICT", "Dữ liệu bị trùng.");
   }
 
   // Trả lỗi từ validator của Mongoose theo cấu trúc lỗi chung của API.

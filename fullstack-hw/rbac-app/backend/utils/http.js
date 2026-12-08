@@ -75,5 +75,14 @@ isSystem: r.isSystem, permissions: [...r.permissions], userCount,
 createdAt: r.createdAt, updatedAt: r.updatedAt,
 };
 }
+
+// Danh mục chỉ trả các trường mô tả quyền và tổng số bản ghi.
+function permissionList(permissions) {
+  const data = permissions.map(({ code, resource, action, description }) => ({
+    code, resource, action, description,
+  }));
+  return { data, meta: { totalItems: data.length } };
+}
+
 module.exports = { fail, detail, notAllowedFields, isObjectId, parsePaging,
-parseSort, escapeRegex, pageMeta, userView, roleView, roleSummary };
+parseSort, escapeRegex, pageMeta, userView, roleView, roleSummary, permissionList };
