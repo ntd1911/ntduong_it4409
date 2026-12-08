@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý phân quyền</title>
+</head>
+<body>
+  <p><a href="./frontend/">Mở trang quản lý phân quyền</a></p>
+  <script>
+    // Giữ đường dẫn dự án trên tên miền khi truy cập bằng URL /rbac-app.
+    const project = new URL(window.location.href);
+    project.pathname = project.pathname.replace(/(?:\/index\.html)?\/?$/, "/");
+    window.location.replace(new URL("frontend/", project));
+  </script>
+</body>
+</html>
