@@ -80,6 +80,11 @@ td code { color: #433394; overflow-wrap: anywhere; }
 .badges { display: flex; flex-wrap: wrap; gap: 5px; }
 .badge { width: fit-content; border-radius: 6px; padding: 3px 7px; background: #eeebff; color: #46358a; font-size: 12px; overflow-wrap: anywhere; }
 .badge.neutral { background: #eef0f6; color: #444c68; }
+.badge.active-badge { background: #e6f7ee; color: #165545; }
+.user-actions { flex-wrap: wrap; }
+.role-options { min-width: 0; max-height: 210px; overflow: auto; margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.role-options legend { font-weight: 650; }
+.pagination select { width: auto; }
 .pagination { justify-content: space-between; flex-wrap: wrap; padding: 12px 16px; color: var(--muted); font-size: 14px; }
 
 .dialog { width: min(460px, calc(100vw - 28px)); max-width: none; max-height: calc(100vh - 36px); padding: 23px; border: 1px solid var(--line); border-radius: 15px; color: inherit; }

@@ -429,7 +429,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [checking, setChecking] = useState(() => Boolean(readSession(initialApiBase())));
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState("roles");
+  const [tab, setTab] = useState("users");
 
   const expireSession = useCallback(() => {
     sessionStorage.removeItem(SESSION);
@@ -476,7 +476,7 @@ function App() {
   function onLogin(token, currentProfile) {
     sessionStorage.setItem(SESSION, JSON.stringify({ baseURL: apiBase, token }));
     setProfile(currentProfile);
-    setTab(has(currentProfile, "roles:read") ? "roles" : "profile");
+    setTab(has(currentProfile, "users:read") ? "users" : has(currentProfile, "roles:read") ? "roles" : "profile");
     setNotice("");
   }
 
@@ -490,7 +490,8 @@ function App() {
   if (!profile) return <Login api={api} apiBase={apiBase} changeApi={changeApi} sessionNotice={notice} onLogin={onLogin} />;
 
   const canReadRoles = has(profile, "roles:read");
-  const currentTab = canReadRoles && tab === "roles" ? "roles" : "profile";
+  const canReadUsers = has(profile, "users:read");
+  const currentTab = tab === "users" && canReadUsers ? "users" : tab === "roles" && canReadRoles ? "roles" : "profile";
   return <div className="app-shell">
     <header className="app-header">
       <div className="topbar">
@@ -503,12 +504,15 @@ function App() {
         <button className="button" onClick={signOut}>Đăng xuất</button>
       </div>
       <nav className="app-nav" aria-label="Quản lý phân quyền">
+        {canReadUsers && <button className="nav-button" aria-current={currentTab === "users" ? "page" : undefined} onClick={() => setTab("users")}>Người dùng</button>}
         {canReadRoles && <button className="nav-button" aria-current={currentTab === "roles" ? "page" : undefined} onClick={() => setTab("roles")}>Vai trò</button>}
         <button className="nav-button" aria-current={currentTab === "profile" ? "page" : undefined} onClick={() => setTab("profile")}>Hồ sơ của tôi</button>
       </nav>
     </header>
     <main className="main">
-      {currentTab === "roles" ? <Roles api={api} profile={profile} syncProfile={syncProfile} /> : <Profile profile={profile} />}
+      {currentTab === "users" && <Users api={api} profile={profile} syncProfile={syncProfile} />}
+      {currentTab === "roles" && <Roles api={api} profile={profile} syncProfile={syncProfile} />}
+      {currentTab === "profile" && <Profile profile={profile} />}
     </main>
   </div>;
 }
