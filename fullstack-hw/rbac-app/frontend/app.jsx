@@ -90,7 +90,7 @@ function Login({ api, apiBase, changeApi, sessionNotice, onLogin }) {
     try {
       const { data } = await api.post("/auth/tokens", {
         grantType: "password", email: values.get("email").trim(), password: values.get("password"),
-      }, { skipSession: true });
+      }, { skipSession: true, timeout: 75000 });
       const { accessToken } = data;
       if (typeof accessToken !== "string" || !accessToken) throw new Error("Token không hợp lệ.");
       const profile = await api.get("/me", {

@@ -57,9 +57,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .danger:hover:not(:disabled) { border-color: #d9909f; background: #fff2f4; }
 .toolbar, .filter-actions, .actions, .pagination { display: flex; align-items: center; gap: 8px; }
 .toolbar { flex-wrap: wrap; justify-content: space-between; gap: 14px; padding: 16px; border-bottom: 1px solid var(--line); }
-.filter-actions { flex-wrap: wrap; }
+.filter-actions { flex-wrap: wrap; min-width: 0; }
 .toolbar input { width: min(230px, 100%); }
-.toolbar select { width: auto; }
+.toolbar select { width: auto; max-width: 100%; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span:first-child, .field-label { font-size: 14px; font-weight: 650; }
 input:not([type="checkbox"]), select, textarea { width: 100%; min-height: 38px; padding: 7px 10px; border: 1px solid #ced2e2; border-radius: 8px; color: inherit; background: #fff; }
@@ -108,6 +108,7 @@ td code { color: #433394; overflow-wrap: anywhere; }
   .app-nav { padding-inline: 14px; }
   .button, .nav-button { min-width: 44px; min-height: 44px; }
   .dialog { width: 95vw; }
+  .toolbar .filter-actions { width: 100%; }
   .login-card { padding: 24px; }
   .identity { font-size: 14px; }
   th, td { font-size: 13px; }
